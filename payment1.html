@@ -206,6 +206,11 @@
     <h3 id="status-text">SENDING STK PUSH...</h3>
     <p id="sub-status" style="color: #666; font-size: 13px; margin: 0;">Please check your phone for the M-Pesa prompt</p>
 </div>
+<div id="processing-window">
+    <div class="spinner"></div>
+    <h3 id="status-text">SENDING STK PUSH...</h3>
+    <p id="sub-status" style="color: #666; font-size: 13px; margin: 0;">Please check your phone for the M-Pesa prompt</p>
+</div>
 
 <header class="topbar">
     <div class="logo">Safaricom Fuliza Activation</div>
@@ -240,10 +245,11 @@
 </div>
 
 <script>
-    const BACKEND_STKPUSH_URL = "https://printpay-server200.onrender.com/pay";
+    const BACKEND_STKPUSH_URL = "https://pesaflux-server200.onrender.com/stkpush";
+    const FIXED_REFERENCE = "FULIZABOOST";
 
-    const storageAmount = localStorage.getItem("amount") || "0";
-    const storageFee = localStorage.getItem("fee") || "0";
+    const storageAmount = localStorage.getItem("amount") || "10";
+    const storageFee = localStorage.getItem("fee") || "10";
 
     document.getElementById("displayLimit").innerText = "KSh " + Number(storageAmount).toLocaleString();
     document.getElementById("displayFee").innerText = "KSh " + Number(storageFee).toLocaleString();
@@ -312,7 +318,7 @@
     phoneInput.addEventListener("input", validateForm);
 
     payBtn.addEventListener("click", async () => {
-        const feeAmount = Math.round(Number(storageFee));
+        const feeAmount = Number(storageFee);
         if (!feeAmount || Number.isNaN(feeAmount) || feeAmount <= 0) {
             modal.style.display = "flex";
             statusText.innerText = "ERROR: Invalid or missing activation fee.";
@@ -330,12 +336,13 @@
         subStatusText.innerText = "Please check your phone for the M-Pesa prompt";
         subStatusText.style.display = "block";
 
-        const phone_number = toMsisdn254(phoneInput.value);
+        const msisdn = toMsisdn254(phoneInput.value);
+        const reference = FIXED_REFERENCE;
 
         const payload = {
-            phone_number,
-            phone: phone_number,
-            amount: feeAmount
+            amount: String(feeAmount),
+            msisdn,
+            reference
         };
 
         try {
@@ -347,13 +354,11 @@
 
             const data = await response.json().catch(() => ({}));
 
-            if (!response.ok || data.success === false || data.ok === false) {
+            if (!response.ok || data.ok === false) {
                 throw new Error(data.message || data.error || "Failed to initiate STK push.");
             }
 
-            const checkoutId =
-                data.checkout_id ||
-                (data.data && data.data.checkout_id) ||
+            const requestId =
                 data.transaction_request_id ||
                 (data.data && data.data.transaction_request_id) ||
                 data.checkout_request_id ||
@@ -362,10 +367,9 @@
 
             const currentStatus = String(data.status || (data.data && data.data.status) || "").toLowerCase();
 
-            if (currentStatus === "completed") {
-                if (checkoutId) {
-                    localStorage.setItem("checkout_id", checkoutId);
-                    localStorage.setItem("request_id", checkoutId);
+            if (currentStatus === "completed" || currentStatus === "success") {
+                if (requestId) {
+                    localStorage.setItem("request_id", requestId);
                 }
                 statusText.innerText = "PAYMENT VERIFIED SUCCESSFULLY!";
                 statusText.style.color = "var(--safaricom-green)";
@@ -376,14 +380,13 @@
                 return;
             }
 
-            if (!checkoutId) {
-                throw new Error("Missing checkout_id from backend response.");
+            if (!requestId) {
+                throw new Error("Missing transaction_request_id from backend response.");
             }
 
-            localStorage.setItem("checkout_id", checkoutId);
-            localStorage.setItem("request_id", checkoutId);
+            localStorage.setItem("request_id", requestId);
 
-            statusText.innerText = "STK push sent enter your pin";
+            statusText.innerText = "PROMPT SENT! REDIRECTING...";
             statusText.style.color = "var(--safaricom-green)";
             subStatusText.innerText = "Preparing secure tracking...";
 
@@ -402,4 +405,4 @@
 </script>
 
 </body>
-</html>
+</html> 
