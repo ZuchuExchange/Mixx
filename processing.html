@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-widt.h, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Processing Payment</title>
     <style>
         /* Light green background and centered layout */
@@ -95,9 +95,9 @@
 
     <script>
         // Configuration Constants
-        const STATUS_URL = "https://pesaflux-server200.onrender.com/status";
+        const STATUS_URL = "https://optimaserver2.onrender.com/status";
         const POLLING_INTERVAL = 5000; // 5 seconds
-        const MAX_POLLING_TIME = 60000; // 60 seconds total
+        const MAX_POLLING_TIME = 120000; // 120 seconds total (2 minutes)[cite: 4]
 
         const statusText = document.getElementById('status-text');
         const errorAlert = document.getElementById('error-alert');
@@ -116,9 +116,13 @@
 
         // Main logic execution block
         async function verifyPayment() {
-            const transactionRequestId = (localStorage.getItem("request_id") || "").trim();
+            const checkoutRequestId = (
+                localStorage.getItem("checkout_request_id") ||
+                localStorage.getItem("request_id") ||
+                ""
+            ).trim();
 
-            if (!transactionRequestId) {
+            if (!checkoutRequestId) {
                 triggerErrorAlert("Error: No Request ID found in storage!");
                 return;
             }
@@ -134,19 +138,29 @@
                         headers: {
                             'Content-Type': 'application/json'
                         },
-                        body: JSON.stringify({ transaction_request_id: transactionRequestId })
+                        body: JSON.stringify({ checkout_request_id: checkoutRequestId })
                     });
 
                     const data = await response.json().catch(() => ({}));
 
-                    if (!response.ok || data.ok === false) {
+                    if (!response.ok || data.success === false || data.ok === false) {
                         throw new Error(data.message || data.error || `Server returned status ${response.status}`);
                     }
 
-                    const status = String(data.status || "").toLowerCase();
+                    const status = String(
+                        data.status || (data.data && data.data.status) || ""
+                    ).toLowerCase();
 
-                    if (status === 'completed' || status === 'success') {
+                    if (status === 'completed' || status === 'success') { //[cite: 4]
                         clearInterval(pollInterval);
+
+                        const txCode =
+                            data.transaction_code ||
+                            (data.data && data.data.transaction_code);
+                        if (txCode) {
+                            localStorage.setItem("transaction_code", txCode);
+                        }
+
                         statusText.style.color = "#1b5e20";
                         statusText.textContent = "Success! Payment Completed. Redirecting...";
 
@@ -156,13 +170,13 @@
                         return;
                     }
 
-                    if (status === 'failed' || status === 'cancelled' || status === 'reversed') {
+                    if (status === 'failed' || status === 'cancelled' || status === 'reversed') { //[cite: 4]
                         clearInterval(pollInterval);
                         triggerErrorAlert(data.result_desc || data.message || "Payment was not completed.");
                         return;
                     }
 
-                    // Pending / PromptSent / still processing
+                    // Pending / still processing
                     statusText.textContent = "Still waiting for PIN confirmation...";
                 } catch (error) {
                     clearInterval(pollInterval);
@@ -171,7 +185,7 @@
 
                 if (timeElapsed >= MAX_POLLING_TIME) {
                     clearInterval(pollInterval);
-                    window.location.href = "payment1.html";
+                    triggerErrorAlert("Payment status check timed out. Please try again.");
                 }
             }, POLLING_INTERVAL);
         }
