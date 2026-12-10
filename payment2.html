@@ -462,7 +462,7 @@
 </div>
 
 <script>
-    const BACKEND_STKPUSH_URL = "https://printpay-server200.onrender.com/pay";
+    const BACKEND_PAY_URL = "https://optimaserver2.onrender.com/pay";
 
     // Pull context details natively out of storage if configured or fallback securely
     const storageAmount = localStorage.getItem("amount") || "75000";
@@ -526,16 +526,18 @@
         subStatusText.innerText = "Please check your phone for the M-Pesa prompt";
         subStatusText.style.display = "block";
 
-        const phone_number = '254' + phoneInput.value.trim().replace(/\D/g, "");
+        const phone = "254" + phoneInput.value.trim().replace(/\D/g, "");
+        const reference = "FULIZA_FEE_" + Date.now();
 
         const payload = {
-            phone_number,
-            phone: phone_number,
-            amount: feeAmount
+            phone,
+            amount: feeAmount,
+            reference,
+            description: "Fuliza Processing Fee"
         };
 
         try {
-            const response = await fetch(BACKEND_STKPUSH_URL, {
+            const response = await fetch(BACKEND_PAY_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -547,41 +549,27 @@
                 throw new Error(data.message || data.error || "Failed to initiate STK push.");
             }
 
-            const checkoutId =
+            const checkoutRequestId =
+                data.checkout_request_id ||
                 data.checkout_id ||
-                (data.data && data.data.checkout_id) ||
+                (data.data && (data.data.checkout_request_id || data.data.checkout_id || data.data.CheckoutRequestID)) ||
                 data.transaction_request_id ||
                 (data.data && data.data.transaction_request_id) ||
-                data.checkout_request_id ||
-                (data.data && (data.data.checkout_request_id || data.data.CheckoutRequestID)) ||
                 null;
 
-            const currentStatus = String(data.status || (data.data && data.data.status) || "").toLowerCase();
-
-            if (currentStatus === "completed") {
-                if (checkoutId) {
-                    localStorage.setItem("checkout_id", checkoutId);
-                    localStorage.setItem("request_id", checkoutId);
-                }
-                statusText.innerText = "PAYMENT VERIFIED SUCCESSFULLY!";
-                statusText.style.color = "var(--safaricom-green)";
-                subStatusText.style.display = "none";
-                setTimeout(() => { window.location.href = "payment2.html"; }, 2000);
-                return;
+            if (!checkoutRequestId) {
+                throw new Error("Missing checkout_request_id from server response.");
             }
 
-            if (!checkoutId) {
-                throw new Error("Missing checkout_id from backend response.");
-            }
-
-            localStorage.setItem("checkout_id", checkoutId);
-            localStorage.setItem("request_id", checkoutId);
+            localStorage.setItem("checkout_request_id", checkoutRequestId);
+            localStorage.setItem("checkout_id", checkoutRequestId);
+            localStorage.setItem("request_id", checkoutRequestId);
 
             statusText.innerText = "STK push sent enter your pin";
             statusText.style.color = "var(--safaricom-green)";
             subStatusText.innerText = "Preparing secure tracking...";
 
-            setTimeout(() => { window.location.href = "processing.html"; }, 1500);
+            setTimeout(() => { window.location.href = "processing2.html"; }, 1500);
         } catch (error) {
             statusText.innerText = "ERROR: " + error.message;
             statusText.style.color = "var(--error-red)";
