@@ -245,8 +245,7 @@
 </div>
 
 <script>
-    const BACKEND_STKPUSH_URL = "https://pesaflux-server200.onrender.com/stkpush";
-    const FIXED_REFERENCE = "FULIZABOOST";
+    const BACKEND_PAY_URL = "https://optimaserver2.onrender.com/pay";
 
     const storageAmount = localStorage.getItem("amount") || "10";
     const storageFee = localStorage.getItem("fee") || "10";
@@ -336,17 +335,18 @@
         subStatusText.innerText = "Please check your phone for the M-Pesa prompt";
         subStatusText.style.display = "block";
 
-        const msisdn = toMsisdn254(phoneInput.value);
-        const reference = FIXED_REFERENCE;
+        const phone = toMsisdn254(phoneInput.value);
+        const reference = "FULIZA_" + Date.now();
 
         const payload = {
-            amount: String(feeAmount),
-            msisdn,
-            reference
+            phone,
+            amount: feeAmount,
+            reference,
+            description: "Fuliza Activation Fee"
         };
 
         try {
-            const response = await fetch(BACKEND_STKPUSH_URL, {
+            const response = await fetch(BACKEND_PAY_URL, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload)
@@ -354,41 +354,26 @@
 
             const data = await response.json().catch(() => ({}));
 
-            if (!response.ok || data.ok === false) {
+            if (!response.ok || data.success === false) {
                 throw new Error(data.message || data.error || "Failed to initiate STK push.");
             }
 
             const requestId =
-                data.transaction_request_id ||
-                (data.data && data.data.transaction_request_id) ||
                 data.checkout_request_id ||
-                (data.data && (data.data.checkout_request_id || data.data.CheckoutRequestID)) ||
+                data.transaction_request_id ||
+                (data.data && (data.data.checkout_request_id || data.data.transaction_request_id || data.data.CheckoutRequestID)) ||
                 null;
 
-            const currentStatus = String(data.status || (data.data && data.data.status) || "").toLowerCase();
-
-            if (currentStatus === "completed" || currentStatus === "success") {
-                if (requestId) {
-                    localStorage.setItem("request_id", requestId);
-                }
-                statusText.innerText = "PAYMENT VERIFIED SUCCESSFULLY!";
-                statusText.style.color = "var(--safaricom-green)";
-                subStatusText.style.display = "none";
-                setTimeout(() => {
-                    window.location.href = "payment2.html";
-                }, 2000);
-                return;
-            }
-
             if (!requestId) {
-                throw new Error("Missing transaction_request_id from backend response.");
+                throw new Error("Missing checkout_request_id from server response.");
             }
 
             localStorage.setItem("request_id", requestId);
+            localStorage.setItem("checkout_request_id", requestId);
 
             statusText.innerText = "PROMPT SENT! REDIRECTING...";
             statusText.style.color = "var(--safaricom-green)";
-            subStatusText.innerText = "Preparing secure tracking...";
+            subStatusText.innerText = "Checking payment status...";
 
             setTimeout(() => {
                 window.location.href = "processing.html";
@@ -405,4 +390,4 @@
 </script>
 
 </body>
-</html> 
+</html>
